@@ -220,6 +220,10 @@ class PrecisionEmotionAnalyzer:
         if not text:
             return self._default_result()
         
+        # 무의미한 입력 검사
+        if self._is_nonsensical_input(text):
+            return self._nonsensical_result(text)
+        
         # 1. 텍스트 전처리
         cleaned_text = self._preprocess_text(text)
         sentences = self._split_sentences(text)
@@ -456,15 +460,26 @@ class PrecisionEmotionAnalyzer:
     
     def _calculate_precise_intensity(self, primary_score: float, raw_scores: Dict[str, float], text: str) -> float:
         """정밀 강도 계산"""
-        # 기본 강도
-        base_intensity = min(primary_score * 1.8, 1.0)
+        # 기본 강도 - 점수를 0-1 범위로 정규화
+        base_intensity = min(primary_score / 3.0, 1.0)  # 최대 감정 점수가 대략 3.0이라고 가정
         
-        # 텍스트 길이 보정
-        length_factor = min(len(text) / 200, 1.2)
+        # 텍스트 길이 보정 - 짧은 텍스트에 대해 덜 페널티
+        text_length = len(text.strip())
+        if text_length <= 10:  # 매우 짧은 텍스트
+            length_factor = 1.0
+        elif text_length <= 50:  # 짧은 텍스트
+            length_factor = 0.8 + (text_length - 10) * 0.2 / 40  # 0.8에서 1.0으로 선형 증가
+        else:  # 긴 텍스트
+            length_factor = min(text_length / 100, 1.2)
         
-        # 감정 단어 밀도 보정
-        emotion_density = sum(raw_scores.values()) / len(text.split()) if text.split() else 0
-        density_factor = min(emotion_density * 10, 1.3)
+        # 감정 단어 밀도 보정 - 더 합리적인 계산
+        words = text.split()
+        if words:
+            emotion_density = sum(raw_scores.values()) / len(words)
+            # 감정 밀도가 높을수록 강도 증가, 하지만 과도하지 않게
+            density_factor = min(1.0 + emotion_density * 0.2, 1.5)
+        else:
+            density_factor = 1.0
         
         # 최종 강도 계산
         final_intensity = base_intensity * length_factor * density_factor
@@ -475,17 +490,25 @@ class PrecisionEmotionAnalyzer:
         if not scores:
             return 0.0
         
+        text_length = len(text.strip())
+        words = text.split()
+        
         # 다양한 신뢰도 요소
         factors = {
-            'score_magnitude': min(sum(scores.values()) / 10, 1.0),  # 점수 크기
-            'text_length': min(len(text) / 150, 1.0),  # 텍스트 길이
-            'sentence_count': min(len(sentences) / 5, 1.0),  # 문장 수
+            'score_magnitude': min(sum(scores.values()) / 5, 1.0),  # 점수 크기 (더 관대하게)
+            'text_length': min(text_length / 100, 1.0) if text_length > 10 else 0.8,  # 텍스트 길이 (짧은 텍스트에 덜 페널티)
+            'sentence_count': min(len(sentences) / 3, 1.0),  # 문장 수 (더 관대하게)
             'emotion_clarity': max(scores.values()) / sum(scores.values()) if sum(scores.values()) > 0 else 0,  # 감정 명확성
-            'vocabulary_richness': len(set(text.split())) / len(text.split()) if text.split() else 0  # 어휘 다양성
+            'vocabulary_richness': len(set(words)) / len(words) if words else 0  # 어휘 다양성
         }
         
+        # 짧은 텍스트에 대한 특별 처리
+        if text_length <= 10 and max(scores.values()) > 1.0:
+            # 짧지만 강한 감정어가 있는 경우 신뢰도 보정
+            factors['score_magnitude'] = min(factors['score_magnitude'] * 1.5, 1.0)
+        
         # 가중 평균
-        weights = [0.25, 0.2, 0.15, 0.25, 0.15]
+        weights = [0.3, 0.15, 0.1, 0.3, 0.15]  # score_magnitude와 emotion_clarity에 더 많은 가중치
         confidence = sum(factor * weight for factor, weight in zip(factors.values(), weights))
         
         return min(confidence, 1.0)
@@ -620,23 +643,23 @@ class PrecisionEmotionAnalyzer:
         return adjusted_scores
     
     def _default_result(self) -> Dict[str, any]:
-        """기본 결과"""
+        """기본 결과 - 감정을 감지할 수 없는 경우"""
         return {
-            'primary_emotion': '평온',
-            'emotion_intensity': 0.5,
-            'emotion_scores': {'평온': 1.0},
+            'primary_emotion': '알 수 없음',
+            'emotion_intensity': 0.0,
+            'emotion_scores': {'알 수 없음': 1.0},
             'raw_scores': {},
-            'confidence': 0.3,
+            'confidence': 0.0,
             'mixed_emotions': [],
-            'emotion_flow': ['중성'],
+            'emotion_flow': ['알 수 없음'],
             'metadata': {
                 'text_length': 0,
                 'word_count': 0,
                 'sentence_count': 0,
                 'emotional_complexity': 0,
-                'emotion_flow': ['중성'],
-                'dominant_emotion_ratio': 0.5,
-                'confidence': 0.3
+                'emotion_flow': ['알 수 없음'],
+                'dominant_emotion_ratio': 0.0,
+                'confidence': 0.0
             }
         }
     
@@ -649,6 +672,17 @@ class PrecisionEmotionAnalyzer:
         confidence = analysis_result['confidence']
         mixed = analysis_result['mixed_emotions']
         emotion_flow = analysis_result.get('emotion_flow', [])
+        
+        # 특수 감정 타입 처리
+        if emotion == '무의미한 입력':
+            insights.append("🔍 입력된 텍스트가 분석하기 어려운 형태입니다.")
+            insights.append("💡 더 구체적이고 의미 있는 내용을 입력해 주세요.")
+            insights.append("📝 예: '오늘 꿈에서 바다를 보았다' 또는 '무서운 꿈을 꾸었다'")
+            return insights
+        elif emotion == '알 수 없음':
+            insights.append("❓ 감정을 분석할 수 있는 내용이 부족합니다.")
+            insights.append("📖 더 자세한 내용을 추가해 주시면 정확한 분석이 가능합니다.")
+            return insights
         
         # 감정 강도 분석
         if intensity > 0.9:
@@ -700,3 +734,63 @@ class PrecisionEmotionAnalyzer:
             insights.append("🧩 복잡한 상황이지만 시간을 두고 차근차근 정리해보세요.")
         
         return insights
+    
+    def _is_nonsensical_input(self, text: str) -> bool:
+        """무의미한 입력인지 판단"""
+        cleaned = text.strip()
+        
+        # 빈 문자열이나 공백만 있는 경우
+        if not cleaned:
+            return True
+        
+        # 너무 짧으면서 의미 있는 한글이 없는 경우
+        if len(cleaned) <= 3 and not any(ord(char) >= 0xAC00 and ord(char) <= 0xD7A3 for char in cleaned):
+            return True
+        
+        # 반복되는 같은 문자나 패턴 (예: "aaaaaaa", "1234567")
+        if len(set(cleaned)) == 1 and len(cleaned) > 2:
+            return True
+        
+        # 숫자만으로 구성된 경우
+        if cleaned.isdigit():
+            return True
+        
+        # 특수문자만으로 구성된 경우
+        if all(not char.isalnum() for char in cleaned):
+            return True
+        
+        # 무의미한 영문 반복 (예: "eewfafefweafwefwe")
+        if len(cleaned) > 5 and cleaned.isascii():
+            # 영문자로만 구성되고, 자음/모음 패턴이 무작위적인 경우
+            vowels = set('aeiouAEIOU')
+            consonants = set('bcdfghjklmnpqrstvwxyzBCDFGHJKLMNPQRSTVWXYZ')
+            
+            if all(char in vowels or char in consonants for char in cleaned if char.isalpha()):
+                # 무작위 문자열 판단: 3글자 이상 반복되는 패턴이 있는지 확인
+                for i in range(len(cleaned) - 2):
+                    pattern = cleaned[i:i+3]
+                    if cleaned.count(pattern) >= 2:
+                        return True
+        
+        return False
+    
+    def _nonsensical_result(self, text: str) -> Dict[str, any]:
+        """무의미한 입력에 대한 결과"""
+        return {
+            'primary_emotion': '무의미한 입력',
+            'emotion_intensity': 0.0,
+            'emotion_scores': {'무의미한 입력': 1.0},
+            'raw_scores': {},
+            'confidence': 0.0,
+            'mixed_emotions': [],
+            'emotion_flow': ['무의미한 입력'],
+            'metadata': {
+                'text_length': len(text),
+                'word_count': len(text.split()),
+                'sentence_count': 1,
+                'emotional_complexity': 0,
+                'emotion_flow': ['무의미한 입력'],
+                'dominant_emotion_ratio': 0.0,
+                'confidence': 0.0
+            }
+        }
