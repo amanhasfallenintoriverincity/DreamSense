@@ -125,6 +125,10 @@ class AdvancedEmotionAnalyzer:
         if not text:
             return self._default_result()
         
+        # 무의미한 입력 검사
+        if self._is_nonsensical_input(text):
+            return self._nonsensical_result(text)
+        
         # 텍스트 전처리
         cleaned_text = self._preprocess_text(text)
         
@@ -323,6 +327,16 @@ class AdvancedEmotionAnalyzer:
         confidence = analysis_result['confidence']
         mixed = analysis_result['mixed_emotions']
         
+        # 특수 감정 타입 처리
+        if emotion == '무의미한 입력':
+            insights.append("🔍 입력된 텍스트가 분석하기 어려운 형태입니다.")
+            insights.append("💡 더 구체적이고 의미 있는 내용을 입력해 주세요.")
+            return insights
+        elif emotion == '알 수 없음':
+            insights.append("❓ 감정을 분석할 수 있는 내용이 부족합니다.")
+            insights.append("📖 더 자세한 내용을 추가해 주시면 정확한 분석이 가능합니다.")
+            return insights
+        
         # 감정 강도에 따른 인사이트
         if intensity > 0.8:
             insights.append(f"매우 강한 {emotion} 감정이 감지되었습니다.")
@@ -356,3 +370,71 @@ class AdvancedEmotionAnalyzer:
             insights.append("깊은 슬픔이 느껴집니다. 자신의 감정을 인정하고 필요시 도움을 요청하세요.")
         
         return insights
+    
+    def _is_nonsensical_input(self, text: str) -> bool:
+        """무의미한 입력인지 판단 (Advanced Analyzer version)"""
+        cleaned = text.strip()
+        
+        # 빈 문자열이나 공백만 있는 경우
+        if not cleaned:
+            return True
+        
+        # 너무 짧으면서 의미 있는 한글이 없는 경우
+        if len(cleaned) <= 3 and not any(ord(char) >= 0xAC00 and ord(char) <= 0xD7A3 for char in cleaned):
+            return True
+        
+        # 반복되는 같은 문자나 패턴
+        if len(set(cleaned)) == 1 and len(cleaned) > 2:
+            return True
+        
+        # 숫자만으로 구성된 경우
+        if cleaned.isdigit():
+            return True
+        
+        # 특수문자만으로 구성된 경우
+        if all(not char.isalnum() for char in cleaned):
+            return True
+        
+        # 무의미한 영문 반복 (예: "eewfafefweafwefwe")
+        if len(cleaned) > 5 and cleaned.isascii():
+            vowels = set('aeiouAEIOU')
+            consonants = set('bcdfghjklmnpqrstvwxyzBCDFGHJKLMNPQRSTVWXYZ')
+            
+            if all(char in vowels or char in consonants for char in cleaned if char.isalpha()):
+                # 무작위 문자열 판단
+                for i in range(len(cleaned) - 2):
+                    pattern = cleaned[i:i+3]
+                    if cleaned.count(pattern) >= 2:
+                        return True
+        
+        return False
+    
+    def _nonsensical_result(self, text: str) -> Dict[str, any]:
+        """무의미한 입력에 대한 결과 (Advanced Analyzer version)"""
+        return {
+            'primary_emotion': '무의미한 입력',
+            'emotion_intensity': 0.0,
+            'emotion_scores': {'무의미한 입력': 1.0},
+            'raw_scores': {},
+            'confidence': 0.0,
+            'mixed_emotions': [],
+            'metadata': {
+                'word_count': len(text.split()),
+                'text_length': len(text)
+            }
+        }
+    
+    def _default_result(self) -> Dict[str, any]:
+        """기본 결과 - 감정을 감지할 수 없는 경우"""
+        return {
+            'primary_emotion': '알 수 없음',
+            'emotion_intensity': 0.0,
+            'emotion_scores': {'알 수 없음': 1.0},
+            'raw_scores': {},
+            'confidence': 0.0,
+            'mixed_emotions': [],
+            'metadata': {
+                'word_count': 0,
+                'text_length': 0
+            }
+        }
