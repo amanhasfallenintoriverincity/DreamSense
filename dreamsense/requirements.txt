@@ -22,7 +22,7 @@ seaborn>=0.11.0
 wordcloud>=1.8.0
 
 # Database
-sqlite3
+# sqlite3  # Built-in module
 
 # Development
 pytest>=7.1.0
