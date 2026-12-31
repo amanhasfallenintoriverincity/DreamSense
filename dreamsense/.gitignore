@@ -130,6 +130,7 @@ dmypy.json
 .pyre/
 
 # DreamSense specific
+/data/
 data/raw/
 data/processed/
 models/trained/
