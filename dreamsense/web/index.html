@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0d1f">
+  <meta name="description" content="내 컴퓨터에만 저장되는 꿈 일기, DreamSense">
+  <title>DreamSense 꿈 관측소</title>
+  <link rel="stylesheet" href="fonts/gowun-batang.css">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+
+<header class="masthead">
+  <a class="wordmark" href="#/write">
+    <span class="wordmark-name">DreamSense</span>
+    <span class="wordmark-sub">꿈 관측소</span>
+  </a>
+  <nav id="nav" aria-label="주요 화면">
+    <a href="#/write" data-nav="write" aria-current="page">
+      <svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4.5L16.5 4 20 7.5 9.5 18 5 19z"/><path d="M14 6.5L17.5 10"/></svg>
+      <span>기록</span>
+    </a>
+    <a href="#/sky" data-nav="sky">
+      <svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 16.2L10 8.8M12.8 8.3l4.2 2.9M17.6 14l-1.5 4"/><circle cx="5" cy="18" r="2"/><circle cx="11" cy="7" r="2"/><circle cx="18.5" cy="12" r="2"/><circle cx="15.5" cy="20" r="1.5"/></svg>
+      <span>밤하늘</span>
+    </a>
+    <a href="#/flow" data-nav="flow">
+      <svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10c3-5 6-5 9 0s6 5 9 0"/><path d="M3 17c3-4 6-4 9 0s6 4 9 0"/></svg>
+      <span>흐름</span>
+    </a>
+    <a href="#/report" data-nav="report">
+      <svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12v17H6z"/><path d="M9 8h6M9 12h6M9 16h3.5"/></svg>
+      <span>리포트</span>
+    </a>
+    <button type="button" id="open-settings" aria-label="설정" aria-haspopup="dialog">
+      <svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h8M17 8h3M4 16h3M12 16h8"/><circle cx="14.5" cy="8" r="2.5"/><circle cx="9.5" cy="16" r="2.5"/></svg>
+      <span aria-hidden="true">설정</span>
+    </button>
+  </nav>
+</header>
+
+<main id="main">
+
+  <!-- 기록 -->
+  <section class="view view-write" data-view="write" aria-labelledby="write-heading">
+    <div class="write-main">
+      <h1 id="write-heading">어젯밤, 어떤 꿈을 꿨나요?</h1>
+
+      <form id="dream-form" novalidate>
+        <label class="sr-only" for="dream-content">꿈 내용</label>
+        <textarea id="dream-content" name="content" maxlength="4000" placeholder="기억나는 것부터 적어 보세요. 장소, 사람, 그때의 기분…" aria-describedby="char-count live-hint"></textarea>
+        <p id="voice-interim" hidden></p>
+
+        <div class="write-meta">
+          <p id="live-hint">적는 동안 감정과 상징을 바로 찾아 드려요.</p>
+          <p id="char-count">0 / 4000</p>
+        </div>
+        <div id="live-chips" aria-live="polite"></div>
+
+        <details id="more">
+          <summary>날짜·선명도 더 적기</summary>
+          <div class="more-body">
+            <div class="field field-date">
+              <label for="dream-date">꿈 꾼 날짜</label>
+              <input type="date" id="dream-date" name="date">
+            </div>
+            <div class="field field-clarity">
+              <div class="field-head">
+                <label for="dream-clarity">선명도</label>
+                <output id="clarity-out" for="dream-clarity">5</output>
+              </div>
+              <input type="range" id="dream-clarity" name="clarity" min="1" max="10" value="5">
+              <div class="scale-ends" aria-hidden="true"><span>흐릿함</span><span>또렷함</span></div>
+            </div>
+            <fieldset class="toggles">
+              <legend class="sr-only">꿈의 종류</legend>
+              <label class="toggle"><input type="checkbox" id="dream-lucid" name="lucid"><span>자각몽</span></label>
+              <label class="toggle"><input type="checkbox" id="dream-nightmare" name="nightmare"><span>악몽</span></label>
+              <label class="toggle"><input type="checkbox" id="dream-recurring" name="recurring"><span>반복되는 꿈</span></label>
+            </fieldset>
+          </div>
+        </details>
+
+        <p id="form-error" role="alert" hidden></p>
+
+        <div class="write-actions">
+          <button type="button" id="voice-btn" class="btn" aria-pressed="false" aria-describedby="voice-note">
+            <svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3z"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+            <span>말로 기록</span>
+          </button>
+          <button type="submit" id="save-btn" class="btn btn-primary">꿈 기록하기</button>
+        </div>
+        <button type="button" id="cancel-edit" class="btn btn-quiet" hidden>고치기 그만두기</button>
+        <p id="voice-note" class="fine">말로 기록은 브라우저의 음성 인식을 써요. 브라우저에 따라 음성이 제조사 서버로 전송될 수 있어요.</p>
+      </form>
+
+      <p id="engine-badge" class="fine"></p>
+    </div>
+
+    <div class="write-side">
+      <div id="demo-banner" hidden>
+        <span>예시 꿈이 섞여 있어요.</span>
+        <button type="button" id="clear-demo" class="btn btn-quiet">예시 지우기</button>
+      </div>
+      <h2 id="recent-heading">최근의 꿈</h2>
+      <div id="recent-list"></div>
+      <a id="all-link" class="btn" href="#/all" hidden></a>
+      <div id="recent-empty" class="empty" hidden>
+        <p>아직 기록이 없어요. 첫 꿈을 적거나, 예시로 먼저 둘러보세요.</p>
+        <button type="button" id="load-demo" class="btn">예시 꿈 30편 불러오기</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 꿈 상세 -->
+  <section class="view view-dream" data-view="dream" aria-labelledby="dream-title" hidden>
+    <a id="back-link" href="#/write">← 돌아가기</a>
+
+    <div class="dream-top">
+      <figure class="art"><canvas id="dream-art" role="img" aria-labelledby="dream-title"></canvas></figure>
+      <div class="dream-heading">
+        <p id="dream-date-label"></p>
+        <h1 id="dream-title"></h1>
+        <div id="dream-flags"></div>
+      </div>
+    </div>
+
+    <div id="safety-box" role="note" hidden><p id="safety-text"></p></div>
+
+    <div class="reading">
+      <div class="reading-text">
+        <section class="block block-text" aria-labelledby="h-text">
+          <h2 id="h-text">꿈 다시 읽기</h2>
+          <p id="dream-text"></p>
+          <p class="fine" id="text-key">밑줄 색은 그 문장의 감정, 칠해진 말은 그렇게 본 근거예요. 점선은 ‘안 무서웠다’처럼 아니라고 한 말이에요.</p>
+        </section>
+        <section class="block block-arc" aria-labelledby="h-arc">
+          <h2 id="h-arc">감정의 흐름</h2>
+          <canvas id="emotion-arc" height="120" role="img" aria-labelledby="h-arc" aria-describedby="arc-note"></canvas>
+          <p id="arc-note" class="fine"></p>
+        </section>
+        <section class="block block-similar" aria-labelledby="h-similar">
+          <h2 id="h-similar">닮은 꿈</h2>
+          <div id="similar-list"></div>
+        </section>
+      </div>
+      <div class="reading-notes">
+        <section class="block block-emotion" aria-label="감정">
+          <h2 id="emotion-headline"></h2>
+          <div id="emotion-bars"></div>
+          <div id="fine-emotions"></div>
+          <details id="feeling-box">
+            <summary>다르게 느꼈나요?</summary>
+            <div id="feeling-choices" role="group" aria-label="이 꿈에서 느낀 감정 고르기"></div>
+          </details>
+        </section>
+        <section class="block block-content" aria-labelledby="h-content">
+          <h2 id="h-content">꿈속 구성</h2>
+          <div id="content-groups"></div>
+        </section>
+        <section class="block block-themes" aria-labelledby="h-themes">
+          <h2 id="h-themes">자주 꾸는 꿈 테마</h2>
+          <ul id="themes-list"></ul>
+          <p id="themes-source" class="fine"></p>
+        </section>
+      </div>
+    </div>
+
+    <div class="dream-actions">
+      <button type="button" id="save-card" class="btn">그림 카드 저장</button>
+      <button type="button" id="edit-dream" class="btn">고쳐 쓰기</button>
+      <button type="button" id="delete-dream" class="btn btn-danger">삭제</button>
+    </div>
+    <p id="analysis-note" class="fine"></p>
+  </section>
+
+  <!-- 모든 꿈 -->
+  <section class="view view-all" data-view="all" aria-labelledby="all-heading" hidden>
+    <div class="view-head">
+      <h1 id="all-heading">모든 꿈</h1>
+      <a class="btn btn-quiet" href="#/write">새 꿈 적기</a>
+    </div>
+    <label class="sr-only" for="all-search">꿈 찾기</label>
+    <input type="search" id="all-search" maxlength="40" placeholder="본문, 상징, 테마로 찾기" autocomplete="off">
+    <div id="all-filters" role="group" aria-label="감정으로 거르기"></div>
+    <div class="all-status">
+      <p id="all-count" aria-live="polite"></p>
+      <button type="button" id="all-clear" class="btn btn-quiet" hidden>조건 지우기</button>
+    </div>
+    <div id="all-list"></div>
+    <div id="all-empty" class="empty" hidden><p>맞는 꿈이 없어요.</p></div>
+  </section>
+
+  <!-- 밤하늘 -->
+  <section class="view view-sky" data-view="sky" aria-labelledby="sky-heading" hidden>
+    <h1 id="sky-heading" class="sr-only">밤하늘</h1>
+    <div class="sky-frame">
+      <div id="sky-filters" role="group" aria-label="감정별 보기"></div>
+      <div class="sky-stage"><canvas id="sky-canvas" aria-label="꿈 별자리 지도"></canvas></div>
+      <div id="sky-empty" class="empty" hidden>
+        <p>별이 아직 없어요. 꿈을 기록하면 여기에 떠올라요.</p>
+        <a class="btn" href="#/write">꿈 기록하러 가기</a>
+      </div>
+      <div class="sky-strip">
+        <p id="sky-info" aria-live="polite">별을 누르면 그 꿈으로 이동해요.</p>
+        <div class="zoom" role="group" aria-label="확대와 축소">
+          <button type="button" id="zoom-out" aria-label="축소">
+            <svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+          </button>
+          <button type="button" id="zoom-in" aria-label="확대">
+            <svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+          </button>
+          <button type="button" id="zoom-reset" aria-label="전체가 보이게 맞추기">
+            <svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <details id="sky-list-box">
+      <summary>목록으로 보기</summary>
+      <div id="sky-list"></div>
+    </details>
+  </section>
+
+  <!-- 흐름 -->
+  <section class="view view-flow" data-view="flow" aria-labelledby="flow-heading" hidden>
+    <div class="view-head">
+      <h1 id="flow-heading">꿈의 흐름</h1>
+      <div id="period-tabs" class="segmented" role="group" aria-label="기간">
+        <button type="button" data-period="30" aria-pressed="true">30일</button>
+        <button type="button" data-period="90" aria-pressed="false">90일</button>
+        <button type="button" data-period="0" aria-pressed="false">전체</button>
+      </div>
+    </div>
+
+    <div id="flow-empty" class="empty" hidden>
+      <p>기록이 쌓이면 흐름이 보여요.</p>
+    </div>
+
+    <p id="flow-note" class="fine" hidden></p>
+
+    <div id="flow-body">
+      <div id="alerts"></div>
+
+      <div class="stats">
+        <div class="stat"><span class="stat-label">기록한 꿈</span><strong id="stat-count">–</strong></div>
+        <div class="stat"><span class="stat-label">불안·슬픔·분노 비중</span><strong id="stat-negative">–</strong><small id="stat-negative-delta"></small></div>
+        <div class="stat"><span class="stat-label">악몽 비율</span><strong id="stat-nightmare">–</strong></div>
+        <div class="stat"><span class="stat-label">연속 기록</span><strong id="stat-streak">–</strong></div>
+      </div>
+
+      <div class="charts">
+        <section class="block chart-calendar" aria-labelledby="cal-title">
+          <div class="cal-bar">
+            <button type="button" id="cal-prev" aria-label="이전 달">
+              <svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+            </button>
+            <h2 id="cal-title"></h2>
+            <button type="button" id="cal-next" aria-label="다음 달">
+              <svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg>
+            </button>
+          </div>
+          <div id="calendar"></div>
+          <ul class="hue-key" aria-label="별 색이 뜻하는 감정">
+            <li data-family="joy">행복</li>
+            <li data-family="calm">평온</li>
+            <li data-family="fear">불안</li>
+            <li data-family="sadness">슬픔</li>
+            <li data-family="anger">분노</li>
+            <li data-family="confusion">혼란</li>
+          </ul>
+        </section>
+
+        <section class="block chart-trend" aria-labelledby="h-trend">
+          <h2 id="h-trend">감정의 물결</h2>
+          <canvas id="trend-chart" height="220" role="img" aria-labelledby="h-trend"></canvas>
+          <div id="trend-legend"></div>
+        </section>
+
+        <section class="block chart-symbols" aria-labelledby="h-symbols">
+          <h2 id="h-symbols">자주 나온 상징</h2>
+          <ol id="top-symbols"></ol>
+        </section>
+
+        <section class="block chart-themes" aria-labelledby="h-top-themes">
+          <h2 id="h-top-themes">자주 꾼 테마</h2>
+          <ol id="top-themes"></ol>
+        </section>
+
+        <section class="block chart-indices" aria-labelledby="h-indices">
+          <h2 id="h-indices">꿈 내용 지표</h2>
+          <dl id="indices"></dl>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- 리포트 -->
+  <section class="view view-report" data-view="report" aria-labelledby="report-heading" hidden>
+    <div class="view-head">
+      <h1 id="report-heading">리포트</h1>
+      <div id="report-period" class="segmented" role="group" aria-label="기간">
+        <button type="button" data-period="7" aria-pressed="true">최근 7일</button>
+        <button type="button" data-period="30" aria-pressed="false">30일</button>
+        <button type="button" data-period="0" aria-pressed="false">전체</button>
+      </div>
+    </div>
+    <article id="report-body"></article>
+    <div class="report-actions">
+      <button type="button" id="report-print" class="btn">인쇄 / PDF 저장</button>
+      <button type="button" id="report-copy" class="btn">글로 복사</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <div class="settings-head">
+    <h2 id="settings-title">설정</h2>
+    <button type="button" id="close-settings" aria-label="설정 닫기">
+      <svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="settings-body">
+    <p id="engine-detail" class="fine"></p>
+
+    <section aria-labelledby="h-data">
+      <h3 id="h-data">데이터</h3>
+      <div class="settings-list">
+        <a id="export-json" href="/api/v1/export?format=json" download>전체 백업 (JSON)</a>
+        <a id="export-csv" href="/api/v1/export?format=csv" download>표로 내보내기 (CSV)</a>
+        <label>백업 불러오기 <input type="file" id="import-file" accept="application/json,.json"></label>
+        <button type="button" id="load-demo-2">예시 꿈 불러오기</button>
+        <button type="button" id="clear-demo-2">예시 꿈 지우기</button>
+      </div>
+    </section>
+
+    <section class="danger-zone" aria-labelledby="h-danger">
+      <h3 id="h-danger">위험 구역</h3>
+      <label for="delete-confirm">모두 지우려면 "삭제"를 입력하세요</label>
+      <div class="danger-row">
+        <input type="text" id="delete-confirm" autocomplete="off">
+        <button type="button" id="delete-all" class="btn btn-danger" disabled>모든 기록 삭제</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="h-about">
+      <h3 id="h-about">안내</h3>
+      <p class="fine">모든 기록은 이 컴퓨터의 파일에만 저장돼요. DreamSense는 재미와 자기 이해를 위한 도구이며 의학적 진단이 아니에요.</p>
+    </section>
+  </div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
