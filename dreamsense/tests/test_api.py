@@ -67,7 +67,7 @@ def test_insights_constellation_and_demo(client):
     make(client)
     mine = client.get("/api/v1/insights?period=0").json()  # 직접 적은 꿈이 생기면 예시는 통계에서 빠진다
     assert mine["total"] == 1 and mine["demo_excluded"] >= 24
-    assert client.get("/api/v1/constellation").json()["links"]
+    assert client.get("/api/v1/constellation").json()["groups"]
     client.delete("/api/v1/demo")
     assert len(client.get("/api/v1/dreams").json()["items"]) == 1
 

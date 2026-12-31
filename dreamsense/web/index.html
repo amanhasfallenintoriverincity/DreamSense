@@ -199,13 +199,16 @@
     <h1 id="sky-heading" class="sr-only">밤하늘</h1>
     <div class="sky-frame">
       <div id="sky-filters" role="group" aria-label="감정별 보기"></div>
-      <div class="sky-stage"><canvas id="sky-canvas" aria-label="꿈 별자리 지도"></canvas></div>
+      <div class="sky-stage">
+        <canvas id="sky-gl" aria-hidden="true"></canvas>
+        <canvas id="sky-canvas" role="application" tabindex="0" aria-label="꿈 별자리 우주. 화살표 키로 돌리고 더하기 빼기로 확대해요. 별자리는 아래 목록에서도 고를 수 있어요."></canvas>
+      </div>
       <div id="sky-empty" class="empty" hidden>
         <p>별이 아직 없어요. 꿈을 기록하면 여기에 떠올라요.</p>
         <a class="btn" href="#/write">꿈 기록하러 가기</a>
       </div>
       <div class="sky-strip">
-        <p id="sky-info" aria-live="polite">별을 누르면 그 꿈으로 이동해요.</p>
+        <p id="sky-info" aria-live="polite"></p>
         <div class="zoom" role="group" aria-label="확대와 축소">
           <button type="button" id="zoom-out" aria-label="축소">
             <svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>

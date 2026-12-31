@@ -67,14 +67,6 @@ def test_similar_dreams_share_symbols():
     assert "학교" in found[0]["shared"]
 
 
-def test_constellation_links_only_recurring_or_key_symbols():
-    a = dream(0, "fear", ["학교", "열쇠"], ident="a")
-    b = dream(1, "joy", ["학교"], ident="b")
-    sky = patterns.constellation([a, b])
-    assert {d["id"] for d in sky["dreams"]} == {"a", "b"}
-    assert ["a", "학교"] in sky["links"] and ["b", "학교"] in sky["links"]
-
-
 def test_report_for_empty_period_does_not_crash():
     data = patterns.insights([], period=7, today=TODAY)
     assert data["count"] == 0

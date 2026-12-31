@@ -992,7 +992,25 @@ a.name, a.theme-name { display: inline-flex; align-items: center; min-height: 44
 .index-row dt small { display: block; color: var(--ink-3); font-size: var(--t-fine); }
 #flow-note { padding-bottom: 12px; }
 .report-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding-top: 8px; color: var(--ink-2); font-size: var(--t-fine); }
-#sky-canvas { touch-action: pan-y; }
+
+/* 16. 밤하늘 우주: 우주가 화면을 다 채우고 메뉴는 그 위에 뜬다 -------- */
+.sky-frame { position: relative; }
+.sky-stage { position: relative; grid-area: 1 / 1 / -1 / -1; background: var(--night); }
+#sky-gl, #sky-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+#sky-gl { pointer-events: none; }
+#sky-canvas { cursor: grab; touch-action: none; }
+#sky-canvas:focus-visible { outline-offset: -3px; }
+#sky-filters, .sky-strip { position: relative; z-index: 1; pointer-events: none; }
+#sky-filters > *, .sky-strip > * { pointer-events: auto; }
+#sky-filters { grid-area: 1 / 1; background: linear-gradient(rgba(11, 13, 31, 0.82), transparent); }
+.sky-strip { grid-area: 3 / 1; background: linear-gradient(transparent, rgba(11, 13, 31, 0.88) 40%); }
+#sky-info { color: var(--ink); text-shadow: 0 1px 6px var(--night); -webkit-line-clamp: 3; }
+.zoom button { background: rgba(11, 13, 31, 0.6); }
+.sky-group { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+.sky-group small { color: var(--ink-2); text-decoration: underline; text-underline-offset: 4px; }
+/* 손가락: 평소엔 끌어서 우주를 돌리고, 목록을 열었거나 화면이 낮으면 세로 쓸기는 스크롤한다. */
+.view-sky:has(#sky-list-box[open]) #sky-canvas { touch-action: pan-y; }
+@media (max-height: 520px) { #sky-canvas { touch-action: pan-y; } }
 
 /* ui.js 의 phrases(): 어절 중간에서는 줄을 바꾸지 않는다. */
 .word { white-space: nowrap; }

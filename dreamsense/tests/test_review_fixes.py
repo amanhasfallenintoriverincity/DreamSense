@@ -127,12 +127,6 @@ def test_content_indices_need_enough_examples():
     assert values["aggression"]["value"] is None and values["aggression"]["total"] == 1
 
 
-def test_constellation_stays_small_for_very_long_diaries():
-    many = [dream(i, "fear", ["학교"], ident=f"m{i}") for i in range(700)]
-    sky = patterns.constellation(many)
-    assert len(sky["dreams"]) == 600 and sky["total"] == 700
-
-
 def test_backup_json_is_plain(client):
     make(client)
     backup = json.loads(client.get("/api/v1/export?format=json").content)

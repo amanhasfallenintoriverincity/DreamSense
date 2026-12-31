@@ -9,7 +9,7 @@ from ..nlp.lexicon import FAMILIES, NEGATIVE
 FAMILY_KO = {"joy": "행복", "calm": "평온", "fear": "불안", "sadness": "슬픔", "anger": "분노", "confusion": "혼란"}
 RECENT_DAYS = 14
 MIN_EXAMPLES = 5  # 이보다 적은 사례로는 비율을 말하지 않는다.
-MAX_STARS = 600  # 별자리 배치 계산이 화면을 멈추지 않는 크기
+MAX_STARS = 3000  # 밤하늘에 한 번에 띄우는 별
 
 
 def pct(value: float) -> str:
@@ -240,25 +240,112 @@ def similar(target, dreams, limit=3) -> list:
     return sorted(found, key=lambda f: (-f["score"], f["date"]))[:limit]
 
 
-def constellation(dreams, max_symbols=36) -> dict:
+# 별자리 이름. 테마는 짧게, 상징은 그 말 그대로 붙인다.
+STAR_NAMES = {
+    "chased": "쫓김", "falling": "추락", "school": "학교", "late": "지각", "death_of_living": "이별",
+    "trying_again": "헛걸음", "flying": "비행", "presence": "인기척", "exam_fail": "시험", "attacked": "습격",
+    "frozen": "얼음", "dead_alive": "재회", "child": "어린 날", "killed": "그늘", "swimming": "헤엄",
+    "insects": "벌레", "naked": "민낯", "new_room": "비밀 방", "vehicle": "폭주", "food": "만찬",
+    "paralysis": "가위", "fire": "불꽃", "money": "행운", "superpower": "마법", "killing": "칼날",
+    "smothered": "숨", "locked": "자물쇠", "own_death": "마지막", "snakes": "뱀", "tied": "매듭",
+    "toilet": "화장실", "teeth": "이빨", "tornado": "회오리", "mirror": "거울", "plane_crash": "불시착",
+    "flood": "해일", "earthquake": "지진", "alien": "외계",
+}
+_NOT_A_NAME = {"사람", "사람들", "남자", "여자", "누군가", "아저씨", "아줌마", "손님",
+               "공간", "장소", "모양", "크기", "색깔", "부분", "상태", "방향", "방법"}
+_IDEAL_SIZE = 7  # 실제 별자리에서 모양을 이루는 별 수쯤
+
+
+def _star_names(dream) -> dict:
+    """꿈 한 편이 속할 수 있는 별자리 이름 → (종류, 우선순위)."""
+    found = {STAR_NAMES[t["id"]]: ("theme", 0) for t in dream["analysis"]["themes"] if t["id"] in STAR_NAMES}
+    for s in dream["analysis"]["symbols"]:
+        if s["word"] not in _NOT_A_NAME:
+            found.setdefault(s["word"], ("symbol", {"person": 1, "other": 2}.get(s["category"], 0)))
+    return found
+
+
+def _by_token(dreams, smallest) -> dict:
+    """겹치는 상징·테마로 묶는다. 흔한 말 하나가 하늘을 다 차지하지 않게, 크기가 별자리에 가까운 말부터 고른다."""
+    tokens = {d["id"]: _star_names(d) for d in dreams}
+    count = Counter(name for found in tokens.values() for name in found)
+    banned = {name for name, c in count.items() if c < smallest}
+
+    # 같은 이름이 어떤 꿈에선 테마, 어떤 꿈에선 상징이어도 별자리는 하나다.
+    kinds = {name: kind for found in tokens.values() for name, (kind, _) in found.items() if kind == "symbol"}
+    kinds.update({name: kind for found in tokens.values() for name, (kind, _) in found.items() if kind == "theme"})
+
+    def choose(ident):
+        options = [(rank, abs(math.log(count[name] / _IDEAL_SIZE)), kinds[name] != "theme", name)
+                   for name, (_, rank) in tokens[ident].items() if name not in banned]
+        if not options:
+            return None
+        name = min(options)[3]
+        return name, kinds[name]
+
+    groups: dict = {}
+
+    def place(dream):
+        chosen = choose(dream["id"])
+        if chosen:
+            groups.setdefault(chosen, []).append(dream)
+
+    for dream in dreams:
+        place(dream)
+    while True:
+        small = [key for key, members in groups.items() if len(members) < smallest]
+        if not small:
+            return groups
+        victim = min(small, key=lambda key: (len(groups[key]), key))
+        banned.add(victim[0])
+        for dream in groups.pop(victim):
+            place(dream)
+
+
+def _leftovers(rest, smallest, many_years) -> dict:
+    """겹치는 말이 없는 꿈은 같은 감정끼리, 그래도 남으면 같은 달끼리 잇는다."""
+    groups: dict = {}
+    by_feeling: dict = {}
+    for d in rest:
+        if d["analysis"]["primary"]:
+            by_feeling.setdefault(d["analysis"]["primary"], []).append(d)
+    for family, members in by_feeling.items():
+        if len(members) >= smallest:
+            groups[(FAMILY_KO[family], "emotion")] = members
+    placed = {d["id"] for members in groups.values() for d in members}
+    by_month: dict = {}
+    for d in rest:
+        if d["id"] not in placed:
+            by_month.setdefault(d["date"][:7], []).append(d)
+    for month, members in by_month.items():
+        if len(members) >= 2:
+            year, number = month.split("-")
+            name = f"{int(number)}월"
+            groups[(f"{year}년 {name}" if many_years else name, "month")] = members
+    return groups
+
+
+def constellation(dreams) -> dict:
+    """밤하늘 데이터: 꿈마다 별 하나, 각 별은 많아야 한 별자리에 속한다."""
     total = len(dreams)
     dreams = dreams[:MAX_STARS]  # 저장소는 최신 꿈부터 준다.
-    counts = Counter(w for d in dreams for w in {s["word"] for s in d["analysis"]["symbols"]})
-    category = {s["word"]: s["category"] for d in dreams for s in d["analysis"]["symbols"]}
-    chosen = [w for w, c in counts.most_common() if c >= 2 and category[w] != "other"][:max_symbols]
-    chosen += [w for w, c in counts.most_common() if c >= 3 and category[w] == "other"][: max(0, max_symbols - len(chosen))]
-    links, keep = [], set(chosen)
-    for d in dreams:
-        words = [s["word"] for s in d["analysis"]["symbols"]]
-        mine = [w for w in words if w in keep]
-        if not mine:  # 혼자인 별에도 이름표 하나는 달아 준다.
-            mine = words[:1]
-            keep.update(mine)
-        links.extend([d["id"], w] for w in dict.fromkeys(mine))
+    smallest = 2 if len(dreams) < 24 else 3
+    groups = _by_token(dreams, smallest)
+    placed = {d["id"] for members in groups.values() for d in members}
+    many_years = len({d["date"][:4] for d in dreams}) > 1
+    groups.update(_leftovers([d for d in dreams if d["id"] not in placed], smallest, many_years))
+
+    def brightness(d):  # 선명하게 기억한 꿈일수록 밝은 별
+        return d["clarity"], d["analysis"]["intensity"], d["date"], d["id"]
+
+    ordered = sorted(groups.items(), key=lambda item: (-len(item[1]), item[0]))
+    group_of = {d["id"]: index for index, (_, members) in enumerate(ordered) for d in members}
     return {
         "dreams": [{"id": d["id"], "date": d["date"], "title": d["analysis"]["title"],
-                    "primary": d["analysis"]["primary"], "intensity": d["analysis"]["intensity"]} for d in dreams],
-        "symbols": [{"word": w, "count": counts[w]} for w in sorted(keep, key=lambda w: (-counts[w], w))],
-        "links": links,
+                    "primary": d["analysis"]["primary"], "intensity": d["analysis"]["intensity"],
+                    "clarity": d["clarity"], "group": group_of.get(d["id"])} for d in dreams],
+        "groups": [{"name": f"{name}자리", "kind": kind,
+                    "members": [d["id"] for d in sorted(members, key=brightness, reverse=True)]}
+                   for (name, kind), members in ordered],
         "total": total,
     }

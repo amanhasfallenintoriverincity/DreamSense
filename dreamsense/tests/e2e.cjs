@@ -64,23 +64,75 @@ async function shoot(page, name, fullPage = true) {
   await page.screenshot({ path: path.join(out, `${name}.png`), fullPage });
 }
 
-// 별을 찾아 연다. 마우스는 올려 보고 누르고, 손가락은 한 번 눌러 확인한 뒤 다시 누른다.
-async function openStar(page, touch) {
-  const box = await page.locator('#sky-canvas').boundingBox();
-  const step = touch ? 22 : 14;
-  for (let y = box.y + 20; y < box.y + box.height - 20; y += step) {
-    for (let x = box.x + 20; x < box.x + box.width - 20; x += step) {
-      if (touch) await page.touchscreen.tap(x, y);
-      else await page.mouse.move(x, y);
-      if (!(await page.locator('#sky-info').textContent()).includes(' · ')) continue;
-      const before = page.url();
-      if (touch) await page.touchscreen.tap(x, y);
-      else await page.mouse.click(x, y);
-      await page.waitForURL(/#\/dream\//, { timeout: 4000 }).catch(() => {});
-      return { opened: /#\/dream\//.test(page.url()), stayedOnFirstTap: /#\/sky/.test(before) };
+// 하늘(WebGL)의 지금 모습을 작은 그림으로 읽는다.
+const skyPixels = (page) => page.$eval('#sky-gl', (gl) => {
+  const c = document.createElement('canvas');
+  c.width = 200;
+  c.height = Math.round((200 * gl.height) / gl.width);
+  const g = c.getContext('2d');
+  g.drawImage(gl, 0, 0, c.width, c.height);
+  return Array.from(g.getImageData(0, 0, c.width, c.height).data);
+});
+const changed = (a, b) => {
+  let n = 0;
+  for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) n += 1;
+  return n / (a.length / 4);
+};
+
+// 화면 가운데에서 가장 크고 밝은 별(하얀 심)의 위치.
+const brightStar = (page) => page.$eval('#sky-gl', (gl) => {
+  const c = document.createElement('canvas');
+  c.width = gl.width;
+  c.height = gl.height;
+  const g = c.getContext('2d');
+  g.drawImage(gl, 0, 0);
+  const { data } = g.getImageData(0, 0, c.width, c.height);
+  const cells = new Map();
+  for (let y = Math.floor(c.height * 0.18); y < c.height * 0.8; y += 1) {
+    for (let x = Math.floor(c.width * 0.08); x < c.width * 0.92; x += 1) {
+      const i = (y * c.width + x) * 4;
+      if (Math.min(data[i], data[i + 1], data[i + 2]) < 215) continue;
+      const key = `${Math.floor(x / 24)},${Math.floor(y / 24)}`;
+      const cell = cells.get(key) || [0, 0, 0];
+      cells.set(key, [cell[0] + 1, cell[1] + x, cell[2] + y]);
     }
   }
-  return { opened: false };
+  const [n, sx, sy] = [...cells.values()].sort((p, q) => q[0] - p[0])[0] || [0];
+  const rect = gl.getBoundingClientRect();
+  return n ? { x: rect.left + (sx / n) * (rect.width / gl.width), y: rect.top + (sy / n) * (rect.height / gl.height) } : null;
+});
+
+const DREAM_LINE = /^(\d+년 )?\d+월 \d+일 · /;
+
+// 가장 밝은 별을 연다. 마우스는 올려 보고 누르고, 손가락은 한 번 눌러 확인한 뒤 다시 누른다.
+async function openStar(page, touch) {
+  const spot = await brightStar(page);
+  if (!spot) return { opened: false };
+  if (touch) await page.touchscreen.tap(spot.x, spot.y);
+  else await page.mouse.move(spot.x, spot.y);
+  await page.waitForTimeout(120);
+  const preview = await page.locator('#sky-info').textContent();
+  const stayed = /#\/sky/.test(page.url());
+  if (touch) await page.touchscreen.tap(spot.x, spot.y);
+  else await page.mouse.click(spot.x, spot.y);
+  await page.waitForURL(/#\/dream\//, { timeout: 4000 }).catch(() => {});
+  return { opened: /#\/dream\//.test(page.url()), previewed: stayed && DREAM_LINE.test(preview), preview };
+}
+
+async function openSky(page) {
+  await page.waitForSelector('#sky-filters button');
+  await page.waitForTimeout(900);
+}
+
+const openList = async (page) => {
+  if ((await page.getAttribute('#sky-list-box', 'open')) === null) await page.click('#sky-list-box summary');
+};
+
+// 목록에서 별자리를 골라 날아간 뒤의 모습.
+async function flyToFirstGroup(page) {
+  await openList(page);
+  await page.locator('.sky-group').first().click();
+  await page.waitForTimeout(2000);
 }
 
 async function flows(browser, label, options, deep) {
@@ -211,23 +263,74 @@ async function flows(browser, label, options, deep) {
   await shoot(page, `${label}-all`, false);
   await axe(page, `${label} 모든 꿈`);
 
-  // --- 밤하늘과 돌아가기
+  // --- 밤하늘: 우주를 돌려 보고, 별자리로 날아가고, 별을 눌러 연다
   await go('#/sky');
-  await page.waitForSelector('#sky-filters button');
-  await page.waitForTimeout(700);
-  check(`${label} 별자리 그려짐`, (await painted(page, '#sky-canvas')) > 30);
+  await openSky(page);
+  const canvas = page.locator('#sky-canvas');
+  check(`${label} WebGL 우주`, (await canvas.getAttribute('data-renderer')) === 'webgl2' && new Set(await skyPixels(page)).size > 40,
+    await canvas.getAttribute('data-renderer'));
+  check(`${label} 별자리 선과 이름`, (await painted(page, '#sky-canvas')) > 30);
   await shoot(page, `${label}-sky`, false);
   await axe(page, `${label} 밤하늘`);
+  const box = await canvas.boundingBox();
+  const still1 = await skyPixels(page);
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.42, { steps: 12 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const turned = changed(still1, await skyPixels(page));
+  check(`${label} 끌어서 돌리기`, turned > 0.02 && /#\/sky/.test(page.url()), turned.toFixed(3));
+  await page.click('#zoom-reset');
+  await page.waitForTimeout(1600);
+  const far = await skyPixels(page);
+  await page.click('#zoom-in');
+  await page.click('#zoom-in');
+  await page.waitForTimeout(200);
+  check(`${label} 확대`, changed(far, await skyPixels(page)) > 0.02);
+  await page.click('#zoom-reset');
+  await page.waitForTimeout(1600);
+  await flyToFirstGroup(page);
+  const focus = await canvas.getAttribute('data-focus');
+  check(`${label} 별자리로 날아가기`, /자리$/.test(focus) && (await page.locator('#sky-info').textContent()).includes(focus), focus);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(400);
+  await shoot(page, `${label}-sky-focus`, false);
   const star = await openStar(page, Boolean(options.hasTouch));
-  check(`${label} 별 눌러 열기`, star.opened);
-  if (options.hasTouch) check(`${label} 첫 탭은 미리보기`, star.stayedOnFirstTap);
+  check(`${label} 별 눌러 열기`, star.opened, star.preview);
+  if (options.hasTouch) check(`${label} 첫 탭은 미리보기`, star.previewed, star.preview);
   await page.click('#back-link');
   await page.waitForURL(/#\/sky/, { timeout: 4000 }).catch(() => {});
   check(`${label} 돌아가기 → 밤하늘`, /#\/sky/.test(page.url()), page.url());
-  await page.waitForSelector('#sky-filters button');
+  await openSky(page);
+  if (!options.hasTouch) {
+    // 하늘에서 선이나 이름을 눌러도 날아가고, Esc 로 돌아온다.
+    const area = await canvas.boundingBox();
+    let found = false;
+    for (let y = area.y + 90; y < area.y + area.height - 80 && !found; y += 18) {
+      for (let x = area.x + 40; x < area.x + area.width - 40 && !found; x += 18) {
+        await page.mouse.move(x, y);
+        if (!(await page.locator('#sky-info').textContent()).includes('누르면 가까이')) continue;
+        await page.mouse.click(x, y);
+        found = true;
+      }
+    }
+    check(`${label} 하늘에서 별자리 누르기`, found && /자리$/.test(await canvas.getAttribute('data-focus')));
+    await canvas.focus();
+    await page.keyboard.press('Escape');
+    check(`${label} Esc 로 돌아오기`, (await canvas.getAttribute('data-focus')) === '');
+    const keys = await skyPixels(page);
+    await page.waitForTimeout(1600);
+    for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowLeft');
+    await page.waitForTimeout(200);
+    check(`${label} 화살표 키로 돌리기`, changed(keys, await skyPixels(page)) > 0.02);
+  }
+  const unfiltered = await skyPixels(page);
   await page.click('#sky-filters button >> nth=0');
-  check(`${label} 감정 필터`, (await page.getAttribute('#sky-filters button >> nth=0', 'aria-pressed')) === 'true');
-  await page.click('#sky-list-box summary');
+  await page.waitForTimeout(200);
+  check(`${label} 감정 필터`, (await page.getAttribute('#sky-filters button >> nth=0', 'aria-pressed')) === 'true'
+    && changed(unfiltered, await skyPixels(page)) > 0);
+  await openList(page);
   await page.locator('#sky-list .dream-row').first().click();
   await page.waitForURL(/#\/dream\//);
   check(`${label} 목록으로 열기`, true);
@@ -417,6 +520,36 @@ async function timing(browser) {
   await context.close();
 }
 
+// 움직임을 줄인 환경에서는 하늘이 멈춰 있고, 그렇지 않으면 살아 움직인다.
+async function motion(browser) {
+  for (const reducedMotion of ['reduce', 'no-preference']) {
+    const context = await browser.newContext({ baseURL: base, locale: 'ko-KR', reducedMotion });
+    const page = await context.newPage();
+    await page.goto('/#/sky');
+    await openSky(page);
+    const first = await skyPixels(page);
+    await page.waitForTimeout(3000);
+    const moved = changed(first, await skyPixels(page));
+    if (reducedMotion === 'reduce') check('움직임 줄이기: 하늘 정지', moved === 0, moved);
+    else check('평소에는 하늘이 흐름', moved > 0.001, moved);
+    await context.close();
+  }
+}
+
+// WebGL 을 못 쓰는 환경에서도 별자리는 보여야 한다.
+async function flat() {
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-3d-apis'] });
+  const page = await (await browser.newContext({ baseURL: base, locale: 'ko-KR' })).newPage();
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  await page.goto('/#/sky');
+  await openSky(page);
+  const renderer = await page.getAttribute('#sky-canvas', 'data-renderer');
+  check('WebGL 없이도 별자리', renderer === '2d' && (await painted(page, '#sky-canvas')) > 30 && !problems.length, `${renderer} ${problems.join(' | ')}`);
+  await shoot(page, 'no-webgl-sky', false);
+  await browser.close();
+}
+
 (async () => {
   const chrome = await chromium.launch({ channel: 'chrome' });
   await flows(chrome, 'desktop', { viewport: { width: 1440, height: 900 } }, true);
@@ -427,6 +560,10 @@ async function timing(browser) {
   const safari = await webkit.launch();
   await flows(safari, 'webkit-phone', { ...devices['iPhone 14'] }, false);
   await safari.close();
+  const again = await chromium.launch({ channel: 'chrome' });
+  await motion(again);
+  await again.close();
+  await flat();
   fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(results, null, 2));
   const failed = results.filter((r) => !r.ok);
   console.log(`${results.length - failed.length}/${results.length} 통과`);
